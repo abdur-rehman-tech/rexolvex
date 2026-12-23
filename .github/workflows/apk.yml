@@ -1,0 +1,75 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "supabase/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the key
+        run: |
+          if [ -z "$SUPABASE_KEY" ]; then
+            echo "::error::Add the repository secret SUPABASE_KEY (the publishable key), then run this again."
+            exit 1
+          fi
+          case "$SUPABASE_KEY" in sb_secret_*) echo "::error::This is the secret key. Use the publishable key."; exit 1;; esac
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.24.5"
+          channel: stable
+          cache: true
+
+      # The same signing key every time, so a new APK installs over the old one.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: rexolvex-debug-keystore
+
+      - name: Make the android project
+        run: |
+          flutter create --platforms=android,ios,web --org pk.rexolvex --project-name rexolvex .
+          rm -rf test
+          python3 tool/prepare_android.py
+          bash tool/fetch_logos.sh || true
+          flutter pub get
+          dart run flutter_launcher_icons
+
+      - name: Check the code
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: Build
+        run: |
+          flutter build apk --release --build-number=${{ github.run_number }} --dart-define=SUPABASE_KEY="$SUPABASE_KEY"
+          cp build/app/outputs/flutter-apk/app-release.apk RexolveX.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RexolveX-apk
+          path: RexolveX.apk
+
+      - name: Put the APK in Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "v1.0.${{ github.run_number }}" RexolveX.apk --title "RexolveX 1.0.${{ github.run_number }}" --notes "Android app. Download RexolveX.apk and install it."

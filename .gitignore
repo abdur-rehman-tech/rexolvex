@@ -1,0 +1,10 @@
+.dart_tool/
+.flutter-plugins*
+.idea/
+.DS_Store
+build/
+*.iml
+*.jks
+*.keystore
+key.properties
+.env
