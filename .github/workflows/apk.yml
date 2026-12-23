@@ -25,8 +25,7 @@ jobs:
       - name: Check the key
         run: |
           if [ -z "$SUPABASE_KEY" ]; then
-            echo "::error::Add the repository secret SUPABASE_KEY (the publishable key), then run this again."
-            exit 1
+            echo "::warning::No SUPABASE_KEY secret yet. This run only tests the build and makes no release."
           fi
           case "$SUPABASE_KEY" in sb_secret_*) echo "::error::This is the secret key. Use the publishable key."; exit 1;; esac
 
@@ -61,15 +60,19 @@ jobs:
 
       - name: Build
         run: |
-          flutter build apk --release --build-number=${{ github.run_number }} --dart-define=SUPABASE_KEY="$SUPABASE_KEY"
+          DEFINE=()
+          if [ -n "$SUPABASE_KEY" ]; then DEFINE=(--dart-define=SUPABASE_KEY="$SUPABASE_KEY"); fi
+          flutter build apk --release --build-number=${{ github.run_number }} "${DEFINE[@]}"
           cp build/app/outputs/flutter-apk/app-release.apk RexolveX.apk
 
       - uses: actions/upload-artifact@v4
+        if: env.SUPABASE_KEY != ''
         with:
           name: RexolveX-apk
           path: RexolveX.apk
 
       - name: Put the APK in Releases
+        if: env.SUPABASE_KEY != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "v1.0.${{ github.run_number }}" RexolveX.apk --title "RexolveX 1.0.${{ github.run_number }}" --notes "Android app. Download RexolveX.apk and install it."
