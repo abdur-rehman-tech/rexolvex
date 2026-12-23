@@ -5,6 +5,7 @@ const _pkg = 'phosphor_flutter', _regular = 'PhosphorRegular', _fill = 'Phosphor
 
 class AppIcons {
   const AppIcons._();
+  static const google = IconData(0xe292, fontFamily: _bold, fontPackage: _pkg);
   static const sun = IconData(0xe472, fontFamily: _regular, fontPackage: _pkg);
   static const moon = IconData(0xe330, fontFamily: _regular, fontPackage: _pkg);
   static const search = IconData(0xe30c, fontFamily: _regular, fontPackage: _pkg);

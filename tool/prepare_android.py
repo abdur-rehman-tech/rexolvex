@@ -12,6 +12,17 @@ if 'android:scheme="https"' not in s:
         for a, x in (('VIEW', 'https'), ('DIAL', 'tel'), ('SENDTO', 'mailto')))
     assert '<queries>' in s
     s = s.replace('<queries>', '<queries>' + intents, 1)
+if 'pk.rexolvex.app' not in s:
+    # Google sign in comes back to the app through this link.
+    assert '</activity>' in s
+    s = s.replace('</activity>', """    <meta-data android:name="flutter_deeplinking_enabled" android:value="false"/>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="pk.rexolvex.app" android:host="login-callback"/>
+            </intent-filter>
+        </activity>""", 1)
 m.write_text(s)
 
 g = pathlib.Path('android/app/build.gradle')

@@ -59,6 +59,7 @@ jobs:
             for t in departments categories portals; do
               echo "$t: $(curl -s "$URL/rest/v1/$t?select=id" -H "apikey: $SUPABASE_KEY" | jq length)"
             done
+            echo "google sign in turned on: $(curl -s "$URL/auth/v1/settings" -H "apikey: $SUPABASE_KEY" | jq .external.google)"
             echo "user page: $(curl -s -o /dev/null -w '%{http_code}' -X POST "$URL/rest/v1/rpc/user_card" -H "apikey: $SUPABASE_KEY" -H 'Content-Type: application/json' -d '{"p_username":"ayesha_lhr"}')"
           fi
 

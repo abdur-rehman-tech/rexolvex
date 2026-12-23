@@ -4,9 +4,11 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:crypto/crypto.dart';
+import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'config.dart';
 import 'models.dart';
 
 /// The only place that talks to Supabase. Screens call these methods.
@@ -31,6 +33,16 @@ class Api {
   static Future<Profile> myProfile() async => Profile.fromJson(await _db.from('profiles').select().eq('id', uid).single());
   static Future<void> saveProfile(String name, String username, int? city, bool status, bool reminders) => _db.rpc('update_my_profile',
       params: {'p_name': name, 'p_username': username.trim().toLowerCase(), 'p_city': city, 'p_notify_status': status, 'p_notify_reminders': reminders});
+
+  /// True when the Google provider is turned on in the Supabase project.
+  static Future<bool> googleOn() async {
+    try {
+      final r = await http.get(Uri.parse('${Config.supabaseUrl}/auth/v1/settings'), headers: {'apikey': Config.supabaseKey}).timeout(const Duration(seconds: 10));
+      return r.statusCode == 200 && (jsonDecode(r.body)['external']?['google'] ?? false) == true;
+    } catch (_) {
+      return false;
+    }
+  }
 
   static String avatarUrl(String path) => _db.storage.from('avatars').getPublicUrl(path);
 

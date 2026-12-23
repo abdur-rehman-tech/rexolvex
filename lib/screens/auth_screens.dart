@@ -1,8 +1,12 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/api.dart';
+import '../core/icons.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
 import '../core/widgets.dart';
@@ -115,6 +119,70 @@ void _checkPassword(String p) {
   if (p.length < 8) throw const AppError('Use a password with at least 8 characters.');
 }
 
+/// Shown only when Google is turned on in Supabase, so nobody meets a button that does not work.
+/// Google opens in the browser and comes back through the link pk.rexolvex.app://login-callback.
+class _GoogleButton extends StatefulWidget {
+  const _GoogleButton();
+  @override
+  State<_GoogleButton> createState() => _GoogleButtonState();
+}
+
+class _GoogleButtonState extends State<_GoogleButton> {
+  static bool _on = false;
+  bool _waiting = false;
+  late final StreamSubscription<AuthState> _sub;
+
+  @override
+  void initState() {
+    super.initState();
+    _sub = _auth.onAuthStateChange.listen((e) {
+      if (!mounted || !_waiting || e.event != AuthChangeEvent.signedIn) return;
+      _waiting = false;
+      Navigator.of(context).popUntil((r) => r.isFirst);
+    }, onError: (Object e) {
+      if (!mounted || !_waiting) return;
+      _waiting = false;
+      toast(context, 'Google sign in did not finish. Please try again.');
+    });
+    if (!kIsWeb && !_on) {
+      Api.googleOn().then((v) {
+        if (mounted && v) setState(() => _on = true);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _sub.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => !_on
+      ? const SizedBox()
+      : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          BusyButton(
+            label: 'Continue with Google',
+            icon: AppIcons.google,
+            outlined: true,
+            onPressed: () async {
+              _waiting = true;
+              final ok = await attempt(context, () => _auth.signInWithOAuth(OAuthProvider.google, redirectTo: 'pk.rexolvex.app://login-callback', authScreenLaunchMode: LaunchMode.externalApplication));
+              if (!ok) _waiting = false;
+            },
+          ),
+          const SizedBox(height: 8),
+          Text('By continuing you promise that your complaints will be true, and you accept the terms and privacy policy.', textAlign: TextAlign.center, style: context.t.bodySmall),
+          const SizedBox(height: 16),
+          Row(children: [
+            const Expanded(child: Divider()),
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Text('or use your email', style: context.t.bodySmall)),
+            const Expanded(child: Divider()),
+          ]),
+          const SizedBox(height: 16),
+        ]);
+}
+
 class SignInScreen extends StatefulWidget {
   const SignInScreen({super.key});
   @override
@@ -155,6 +223,7 @@ class _SignInScreenState extends State<SignInScreen> {
 
   @override
   Widget build(BuildContext context) => _AuthPage(title: 'Sign in', subtitle: 'Track your complaints and confirm what was really solved.', children: [
+        const _GoogleButton(),
         Field('Email', _email, type: TextInputType.emailAddress),
         Field('Password', _password, hidden: true),
         BusyButton(label: 'Sign in', onPressed: _submit),
@@ -208,6 +277,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
   Widget build(BuildContext context) {
     final s = context.read<AppSession>();
     return _AuthPage(title: 'Create an account', subtitle: 'People see your username. Your real name and email stay private.', children: [
+      const _GoogleButton(),
       Field('Username', _username, hint: 'Example: ali_isb', helper: 'Shown on your posts. Do not use your full name if you want to stay private.'),
       Field('Full name', _name, helper: 'Used only in your letters'),
       Field('Email', _email, type: TextInputType.emailAddress),
