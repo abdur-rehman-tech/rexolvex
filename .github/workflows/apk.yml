@@ -30,6 +30,24 @@ jobs:
           fi
           case "$SUPABASE_KEY" in sb_secret_*) echo "::error::This is the secret key. Use the publishable key."; exit 1;; esac
           if [ -n "$SUPABASE_KEY" ]; then
+            # Spaces, new lines and quotes from copying are removed. The key itself is never printed.
+            CLEAN=$(printf '%s' "$SUPABASE_KEY" | tr -d "[:space:]\"';")
+            echo "::add-mask::$CLEAN"
+            python3 - "$CLEAN" "$SUPABASE_KEY" <<'PY'
+          import base64, json, sys
+          k, raw = sys.argv[1:]
+          print('length', len(k), '| cleaned characters', len(raw) - len(k))
+          if k.startswith('sb_publishable_'): print('type: publishable key')
+          elif k.startswith('eyJ') and k.count('.') == 2:
+              p = k.split('.')[1]
+              d = json.loads(base64.urlsafe_b64decode(p + '=' * (-len(p) % 4)))
+              print('type: old style key, role', d.get('role'), '| project matches', d.get('ref') == 'tmhscnenxhuszwjmmvfx')
+              if d.get('role') != 'anon': sys.exit('::error::This is not the anon key. Never use service_role in an app.')
+          elif k.startswith('http'): print('type: this is an address, not a key')
+          else: print('type: unknown, it does not look like a Supabase key')
+          PY
+            echo "SUPABASE_KEY=$CLEAN" >> "$GITHUB_ENV"
+            SUPABASE_KEY=$CLEAN
             URL=https://tmhscnenxhuszwjmmvfx.supabase.co
             code=$(curl -s -o /tmp/r.json -w '%{http_code}' -X POST "$URL/rest/v1/rpc/posts" -H "apikey: $SUPABASE_KEY" -H 'Content-Type: application/json' -d '{}')
             echo "Database answer: $code, posts: $(jq 'if type=="array" then length else .message end' /tmp/r.json)"
