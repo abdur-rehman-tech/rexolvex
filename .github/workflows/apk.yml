@@ -18,7 +18,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
-      SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+      SUPABASE_KEY: ${{ secrets.SUPABASE_KEY || secrets.REXOLVEX_SUPABASE_KEY || secrets.REXOLVEX_SUPABASEKEY || secrets.REXOLVEXSUPABASEKEY || secrets.REXOLVEXSUPABASE_KEY || vars.SUPABASE_KEY || vars.REXOLVEX_SUPABASE_KEY }}
+      ANDROID_USER_HOME: /home/runner/.android
     steps:
       - uses: actions/checkout@v4
 
@@ -28,6 +29,16 @@ jobs:
             echo "::warning::No SUPABASE_KEY secret yet. This run only tests the build and makes no release."
           fi
           case "$SUPABASE_KEY" in sb_secret_*) echo "::error::This is the secret key. Use the publishable key."; exit 1;; esac
+          if [ -n "$SUPABASE_KEY" ]; then
+            URL=https://tmhscnenxhuszwjmmvfx.supabase.co
+            code=$(curl -s -o /tmp/r.json -w '%{http_code}' -X POST "$URL/rest/v1/rpc/posts" -H "apikey: $SUPABASE_KEY" -H 'Content-Type: application/json' -d '{}')
+            echo "Database answer: $code, posts: $(jq 'if type=="array" then length else .message end' /tmp/r.json)"
+            if [ "$code" != 200 ]; then echo "::error::The database did not accept this key. Copy the publishable key again."; exit 1; fi
+            for t in departments categories portals; do
+              echo "$t: $(curl -s "$URL/rest/v1/$t?select=id" -H "apikey: $SUPABASE_KEY" | jq length)"
+            done
+            echo "user page: $(curl -s -o /dev/null -w '%{http_code}' -X POST "$URL/rest/v1/rpc/user_card" -H "apikey: $SUPABASE_KEY" -H 'Content-Type: application/json' -d '{"p_username":"ayesha_lhr"}')"
+          fi
 
       - uses: actions/setup-java@v4
         with:
@@ -45,6 +56,11 @@ jobs:
         with:
           path: ~/.android/debug.keystore
           key: rexolvex-debug-keystore
+
+      - name: Signing key
+        run: |
+          mkdir -p ~/.android
+          [ -f ~/.android/debug.keystore ] || keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10950 -dname "CN=RexolveX"
 
       - name: Make the android project
         run: |
@@ -76,3 +92,39 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "v1.0.${{ github.run_number }}" RexolveX.apk --title "RexolveX 1.0.${{ github.run_number }}" --notes "Android app. Download RexolveX.apk and install it."
+
+  phone:
+    needs: apk
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: RexolveX-apk
+      - name: Allow the fast emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Open the app on an Android phone and take pictures
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          script: |
+            adb install RexolveX.apk
+            adb shell am start -W -n pk.rexolvex.rexolvex/.MainActivity
+            sleep 30
+            adb exec-out screencap -p > phone1.png
+            adb shell input swipe 540 1700 540 700 400
+            sleep 6
+            adb exec-out screencap -p > phone2.png
+            adb logcat -d | grep -E "flutter|FATAL|AndroidRuntime" | tail -40
+            adb shell pidof pk.rexolvex.rexolvex
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phone-pictures
+          path: phone*.png
