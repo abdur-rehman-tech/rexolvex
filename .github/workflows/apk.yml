@@ -82,7 +82,6 @@ jobs:
           cp build/app/outputs/flutter-apk/app-release.apk RexolveX.apk
 
       - uses: actions/upload-artifact@v4
-        if: env.SUPABASE_KEY != ''
         with:
           name: RexolveX-apk
           path: RexolveX.apk
