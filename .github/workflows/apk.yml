@@ -32,6 +32,8 @@ jobs:
           if [ -n "$SUPABASE_KEY" ]; then
             # Spaces, new lines and quotes from copying are removed. The key itself is never printed.
             CLEAN=$(printf '%s' "$SUPABASE_KEY" | tr -d "[:space:]\"';")
+            # A keyboard can turn the first letter into a capital one.
+            CLEAN=$(printf '%s' "$CLEAN" | sed -E 's/^sb_publishable_/sb_publishable_/I')
             echo "::add-mask::$CLEAN"
             python3 - "$CLEAN" "$SUPABASE_KEY" <<'PY'
           import base64, json, sys
@@ -44,7 +46,9 @@ jobs:
               print('type: old style key, role', d.get('role'), '| project matches', d.get('ref') == 'tmhscnenxhuszwjmmvfx')
               if d.get('role') != 'anon': sys.exit('::error::This is not the anon key. Never use service_role in an app.')
           elif k.startswith('http'): print('type: this is an address, not a key')
-          else: print('type: unknown, it does not look like a Supabase key')
+          else:
+              print('type: unknown, it does not look like a Supabase key')
+              print('has the word publishable:', 'publishable' in k.lower(), '| starts with sb:', k.lower().startswith('sb'), '| underscores:', k.count('_'), '| only normal letters:', k.isascii())
           PY
             echo "SUPABASE_KEY=$CLEAN" >> "$GITHUB_ENV"
             SUPABASE_KEY=$CLEAN
