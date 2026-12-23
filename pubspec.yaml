@@ -41,3 +41,7 @@ flutter_launcher_icons:
   web:
     generate: true
     image_path: "assets/icon/rexolvex_icon.png"
+
+# app_links 6.4.1 needs a newer Flutter than 3.24.5 for Android.
+dependency_overrides:
+  app_links: 6.3.2
